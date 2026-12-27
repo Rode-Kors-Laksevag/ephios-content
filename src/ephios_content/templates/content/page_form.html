@@ -1,0 +1,89 @@
+{% extends "base.html" %}
+{% load ephios_crispy %}
+{% load i18n %}
+{% load static %}
+
+{% block title %}{{ form.heading }}{% endblock %}
+
+{% block javascript %}
+    <script type="text/javascript" src="{% static "content/content-editor.js" %}"></script>
+{% endblock %}
+
+{% block content %}
+    <div class="page-header">
+        <h1>{{ form.heading }}</h1>
+    </div>
+    {% if offer_templates %}
+        <div class="dropdown mb-3">
+            <button class="btn btn-secondary dropdown-toggle text-nowrap" type="button"
+                    id="templateChoiceButton" data-bs-toggle="dropdown" aria-haspopup="true" aria-expanded="false">
+                {% if chosen_template %}{% translate "Template" %}: {{ chosen_template }}{% else %}{% translate "Start from a template" %}{% endif %}
+            </button>
+            <div class="dropdown-menu" aria-labelledby="templateChoiceButton">
+                {% for template in templates %}
+                    <a class="dropdown-item" href="?template={{ template.pk }}">{{ template }}</a>
+                {% empty %}
+                    <span class="dropdown-item disabled">{% translate "No templates yet." %}</span>
+                {% endfor %}
+            </div>
+        </div>
+    {% endif %}
+    <form method="post" enctype="multipart/form-data" data-image-upload-url="{{ view.upload_url }}">
+        {% csrf_token %}
+        {% if form.fields.category %}{% crispy_field form.category %}{% endif %}
+        <div class="card mb-3">
+            <div class="card-header{% if not form.instance.cover_id %} collapsed{% endif %}"
+                 data-bs-toggle="collapse" data-bs-target="#form-section-cover">
+                <a href="#">{% translate "Cover picture" %}</a>
+            </div>
+            <div id="form-section-cover" class="collapse{% if form.instance.cover_id %} show{% endif %}">
+                <div class="card-body">
+                    {% if form.instance.cover_id %}
+                        <div class="position-relative d-inline-block mb-2">
+                            <img class="page-cover img-fluid rounded"
+                                 src="{% url "content:image" form.instance.cover_id %}" alt="">
+                            <input class="btn-check" type="checkbox" name="remove_cover" id="remove-cover" autocomplete="off">
+                            <label class="btn btn-sm btn-outline-danger position-absolute top-0 end-0 m-1" for="remove-cover"
+                                   aria-label="{% translate "Remove cover picture" %}"
+                                   title="{% translate "Remove cover picture" %}"><span class="fas fa-times"></span></label>
+                        </div>
+                    {% endif %}
+                    {% crispy_field form.cover %}
+                </div>
+            </div>
+        </div>
+        {% if form.fields.number %}
+            <div class="row">
+                <div class="col-4 col-md-2">{% crispy_field form.number %}</div>
+                <div class="col">{% crispy_field form.title %}</div>
+            </div>
+        {% else %}
+            {% crispy_field form.title %}
+        {% endif %}
+        {% crispy_field form.body %}
+        {% if form.fields.important %}{% crispy_field form.important %}{% endif %}
+        {% if form.fields.visible_for %}
+            <div class="card mb-3">
+                <div class="card-header collapsed" data-bs-toggle="collapse" data-bs-target="#advancedSettings">
+                    <a href="#">{% translate "Permissions" %}</a>
+                </div>
+                <div id="advancedSettings" class="collapse">
+                    <div class="card-body">
+                        {% crispy_field form.visible_for %}
+                        {% crispy_field form.responsible_groups %}
+                        {% crispy_field form.responsible_users %}
+                    </div>
+                </div>
+            </div>
+        {% endif %}
+        <div class="plugin-forms">
+            {% for plugin_form in plugin_forms %}
+                {{ plugin_form }}
+            {% endfor %}
+        </div>
+        <div class="form-group">
+            <a role="button" class="btn btn-secondary" href="{{ view.success_url }}">{% translate "Back" %}</a>
+            <button type="submit" class="btn btn-primary float-end">{% translate "Save" %}</button>
+        </div>
+    </form>
+{% endblock %}

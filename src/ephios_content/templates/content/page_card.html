@@ -1,0 +1,38 @@
+{% load i18n %}
+<div class="list-group-item">
+    <div class="row g-3">
+        {% if page.cover_id %}
+            <div class="col-12 col-sm-auto">
+                <img class="page-thumb rounded" src="{% url "content:image" page.cover_id %}" alt="">
+            </div>
+        {% endif %}
+        <div class="col">
+            <div class="d-flex justify-content-between align-items-baseline">
+                <h6 class="mb-1 text-break">
+                    <a class="event-list-item-link stretched-link" href="{{ page.get_absolute_url }}">{{ page }}</a>
+                </h6>
+                <time class="small text-body-secondary text-nowrap ms-2{% if page.can_change or page.can_delete %} d-md-none{% endif %}" datetime="{{ page.created_at|date:"c" }}"><i class="fas fa-calendar-day"></i> {{ page.created_at|date:"SHORT_DATE_FORMAT" }}</time>
+            </div>
+            {% if page.kind == "news" %}
+                <div class="page-content page-preview text-body-secondary">{{ page.body|safe }}</div>
+            {% endif %}
+        </div>
+        {% if page.can_change or page.can_delete %}
+            <div class="col-12 col-md-auto d-flex flex-column align-items-end">
+                <time class="small text-body-secondary text-nowrap d-none d-md-block" datetime="{{ page.created_at|date:"c" }}"><i class="fas fa-calendar-day"></i> {{ page.created_at|date:"SHORT_DATE_FORMAT" }}</time>
+                <div class="d-flex gap-1 my-md-auto position-relative z-2">
+                    {% if page.can_change %}
+                        <a class="btn btn-secondary btn-sm text-nowrap" href="{{ page.get_edit_url }}">
+                            <span class="fa fa-edit" aria-hidden="true"></span> {% translate "Edit" %}
+                        </a>
+                    {% endif %}
+                    {% if page.can_delete %}
+                        <a class="btn btn-secondary btn-sm text-nowrap" href="{{ page.get_delete_url }}">
+                            <span class="fa fa-trash-alt" aria-hidden="true"></span> {% translate "Delete" %}
+                        </a>
+                    {% endif %}
+                </div>
+            </div>
+        {% endif %}
+    </div>
+</div>

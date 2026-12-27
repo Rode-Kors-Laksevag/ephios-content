@@ -1,0 +1,17 @@
+{% load i18n %}
+<div class="card h-100">
+    <div class="card-header">
+        <i class="fas {{ icon|default:"fa-bullhorn" }}"></i> {{ title|default:_("Important news") }}
+    </div>
+    <div class="list-group list-group-flush">
+        {% for item in news_items %}
+            {% include "content/page_card.html" with page=item %}
+        {% empty %}
+            <div class="mb-3">
+                <h5 class="mt-5 text-center">
+                    {% translate "No results" %}
+                </h5>
+            </div>
+        {% endfor %}
+    </div>
+</div>

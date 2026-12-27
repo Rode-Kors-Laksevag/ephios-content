@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% load i18n %}
+
+{% block title %}
+    {% translate "News" %}
+{% endblock %}
+
+{% block content %}
+    <div class="page-header">
+        <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
+            <h1 class="mb-0">{% translate "News" %}</h1>
+        </div>
+    </div>
+    {% if perms.content.write_news %}
+        <div class="py-1">
+            <a class="btn btn-primary text-nowrap mb-3" href="{% url "content:news_create" %}">
+                <span class="fa fa-plus"></span> <span>{% translate "Write news" %}</span>
+            </a>
+        </div>
+    {% endif %}
+
+    <div class="mb-3">
+        {% include "content/home_news.html" with news_items=important_news %}
+    </div>
+
+    <div class="mb-3">
+        {% include "content/home_news.html" with news_items=news title=_("News") icon="fa-newspaper" %}
+    </div>
+{% endblock %}

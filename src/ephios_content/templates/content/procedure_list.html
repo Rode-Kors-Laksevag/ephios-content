@@ -1,0 +1,89 @@
+{% extends "base.html" %}
+{% load ephios_crispy %}
+{% load i18n %}
+
+{% block title %}
+    {{ title }}
+{% endblock %}
+
+{% block content %}
+    {% if may_view_procedures %}
+        <section>
+            <div class="page-header">
+                <h1>{{ title }}</h1>
+            </div>
+            <div class="row">
+                <aside class="col-12 col-lg-3 col-xxl-2 mb-3 d-none d-lg-block" aria-label="{{ categories_label }}">
+                    <ul class="nav nav-pills flex-row flex-lg-column">
+                        <li class="nav-item">
+                            <a class="nav-link{% if not selected_category %} active{% endif %}"
+                               href="{% querystring category=None %}"
+                               {% if not selected_category %}aria-current="page"{% endif %}>{{ all_label }}</a>
+                        </li>
+                        {% for category in procedure_categories %}
+                            <li class="nav-item">
+                                <a class="nav-link{% if category == selected_category %} active{% endif %}"
+                                   href="{% querystring category=category.pk %}"
+                                   {% if category == selected_category %}aria-current="page"{% endif %}>{{ category.title }}</a>
+                            </li>
+                        {% endfor %}
+                    </ul>
+                </aside>
+                <div class="col">
+                    <div class="dropdown d-lg-none mb-3">
+                        <button class="btn btn-secondary dropdown-toggle" type="button" id="categoryDropdownButton"
+                                data-bs-toggle="dropdown" aria-expanded="false">{% firstof selected_category.title all_label %}</button>
+                        <div class="dropdown-menu" aria-labelledby="categoryDropdownButton">
+                            <a class="dropdown-item{% if not selected_category %} active{% endif %}"
+                               href="{% querystring category=None %}">{{ all_label }}</a>
+                            {% for category in procedure_categories %}
+                                <a class="dropdown-item{% if category == selected_category %} active{% endif %}"
+                                   href="{% querystring category=category.pk %}">{{ category.title }}</a>
+                            {% endfor %}
+                        </div>
+                    </div>
+                    <form method="GET" id="filter-form" class="row g-1 align-items-center">
+                        {{ filter_form.category }}
+                        {% crispy_field filter_form.q wrapper_class="col" show_labels=False %}
+                        <div class="col-auto d-flex gap-1 mb-3">
+                            <button type="submit" class="btn btn-primary text-nowrap">
+                                <span class="fa fa-filter"></span> {% translate "Apply" %}
+                            </button>
+                            <a class="btn btn-secondary text-nowrap" href="{% querystring q=None %}">{% translate "Reset" %}</a>
+                        </div>
+                    </form>
+                    {% if may_write_procedures %}
+                        <div class="mb-3">
+                            <a class="btn btn-primary text-nowrap" href="{% url "content:"|add:kind|add:"_create" %}"><span
+                                class="fa fa-plus"></span> <span>{{ create_label }}</span></a>
+                            <a class="btn btn-secondary text-nowrap" href="{% url "content:"|add:kind|add:"_categories" %}"><span
+                                class="fa fa-edit"></span> <span>{% translate "Edit categories" %}</span></a>
+                        </div>
+                    {% endif %}
+                    <div class="list-group">
+                        {% include "content/page_cards.html" with pages=procedures empty=_("No results") %}
+                    </div>
+                </div>
+            </div>
+        </section>
+    {% endif %}
+
+    {% if may_view_templates or may_write_templates %}
+        <section>
+            <div class="page-header">
+                <h1>{% translate "Templates" %}</h1>
+            </div>
+            {% if may_write_templates %}
+                <div class="py-1">
+                    <a class="btn btn-primary text-nowrap mb-3" href="{% url "content:"|add:kind|add:"_create" %}?as=template"><span
+                        class="fa fa-plus"></span> <span>{% translate "New template" %}</span></a>
+                </div>
+            {% endif %}
+            {% if may_view_templates %}
+                <div class="list-group mb-4">
+                    {% include "content/page_cards.html" with pages=templates empty=_("No templates yet.") %}
+                </div>
+            {% endif %}
+        </section>
+    {% endif %}
+{% endblock %}

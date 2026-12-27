@@ -1,0 +1,8 @@
+{% extends "content/confirm_delete.html" %}
+{% load i18n %}
+
+{% block title %}{{ view.heading }}{% endblock %}
+
+{% block heading %}{{ view.heading }}{% endblock %}
+{% block question %}{% blocktranslate trimmed with title=object.title %}Are you sure you want to delete {{ title }}?{% endblocktranslate %}{% endblock %}
+{% block back %}{{ object.get_absolute_url }}{% endblock %}

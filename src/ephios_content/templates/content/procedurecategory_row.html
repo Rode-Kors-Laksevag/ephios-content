@@ -1,0 +1,24 @@
+{% load ephios_crispy %}
+{% load i18n %}
+<li class="list-group-item" data-formset-form>
+    {{ category_form.id }}
+    <div class="row align-items-start">
+        <div class="col-lg-10 pt-3">
+            {% crispy_field category_form.title label_class="col-lg-2" field_class="col-lg-10" wrapper_class="row" %}
+        </div>
+        <div class="col-lg-2 pt-2">
+            {% if "DELETE" in category_form.fields %}
+                <button class="btn btn-link text-nowrap" type="button"
+                        data-formset-delete-button><span
+                    class="fas fa-trash-alt"></span> {% translate "Delete" %}</button>
+            {% elif category_form.instance.pk %}
+                <a class="btn btn-link text-nowrap"
+                   href="{% url "content:"|add:view.model.PAGE_KIND|add:"_category_delete" category_form.instance.pk %}"><span
+                    class="fas fa-trash-alt"></span> {% translate "Delete" %}</a>
+            {% endif %}
+        </div>
+    </div>
+    <div class="d-none">
+        {{ category_form.DELETE }}
+    </div>
+</li>

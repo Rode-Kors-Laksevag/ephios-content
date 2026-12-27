@@ -1,0 +1,7 @@
+{% for page in pages %}
+    {% include "content/page_card.html" %}
+{% empty %}
+    <div class="list-group-item d-flex flex-column align-items-center justify-content-center">
+        <span class="pb-1 text-body-secondary">{{ empty }}</span>
+    </div>
+{% endfor %}

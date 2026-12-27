@@ -1,0 +1,25 @@
+[project]
+name = "ephios-content"
+version = "0.1.0"
+description = "Standalone news, procedures, and document pages plugin for ephios"
+readme = "README.md"
+license = { file = "LICENSE" }
+requires-python = ">=3.11"
+authors = [{ name = "Laksevåg Røde Kors" }]
+dependencies = [
+    "ephios>=0.27",
+]
+
+[project.entry-points."ephios.plugins"]
+ephios_content = "ephios_content.apps.PluginApp"
+
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/ephios_content"]
+
+[tool.pytest.ini_options]
+DJANGO_SETTINGS_MODULE = "ephios.settings"
+testpaths = ["tests"]
