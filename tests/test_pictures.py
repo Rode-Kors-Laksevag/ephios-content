@@ -9,6 +9,7 @@ from django.utils import timezone
 from guardian.shortcuts import assign_perm
 
 from ephios.core.models import UserProfile
+from ephios.extra.widgets import MarkdownTextarea
 from ephios_content.forms import picture_url
 from ephios_content.models import ContentAttachment, ContentImage, News, Procedure
 from ephios_content.signals import ABANDONED_UPLOAD, prune_pictures
@@ -29,7 +30,10 @@ class PageImageTests(SignedInTestCase):
             ):
                 first = self.upload(kind).json()["url"]
                 second = self.upload(kind).json()["url"]
-                body = f'<p>First step</p><img src="{first}" alt="First"><p>Second step</p><img src="{second}" alt="Second"><p>Done</p>'
+                body = (
+                    f"First step\n\n![First]({first})\n\n"
+                    f"Second step\n\n![Second]({second})\n\nDone"
+                )
                 response = self.client.post(
                     reverse(f"content:{page}_create"), {"number": 1, "title": "Steps", "body": body}
                 )
@@ -39,9 +43,14 @@ class PageImageTests(SignedInTestCase):
                 self.assertTrue(record.images.filter(file__endswith=".webp").exists())
                 edit = self.client.get(reverse(f"content:{page}_edit", args=[record.pk]))
                 self.assertNotContains(edit, 'name="image"')
-                self.assertContains(edit, 'data-editor-action="upload-image"')
+                self.assertIsInstance(
+                    edit.context["form"].fields["body"].widget,
+                    MarkdownTextarea,
+                )
                 self.assertEqual(edit.context["form"].initial["body"], body)
-                self.assertContains(self.client.get(record.get_absolute_url()), body, html=True)
+                detail = self.client.get(record.get_absolute_url())
+                self.assertContains(detail, f'<img alt="First" src="{first}">', html=True)
+                self.assertContains(detail, f'<img alt="Second" src="{second}">', html=True)
                 picture = self.client.get(first)
                 self.assertEqual(picture.status_code, 200)
                 self.assertEqual(picture["Content-Type"], "image/webp")
@@ -73,7 +82,7 @@ class PageImageTests(SignedInTestCase):
                 {
                     "number": 1,
                     "title": "Own picture",
-                    "body": f'<p>Picture</p><img src="{address}">',
+                    "body": f"Picture\n\n![Own]({address})",
                 },
             )
             self.assertEqual(response.status_code, 302)
@@ -86,7 +95,7 @@ class PageImageTests(SignedInTestCase):
                 reverse("content:news_create"),
                 {
                     "title": "Other draft",
-                    "body": f'<p>Picture</p><img src="{address}">',
+                    "body": f"Picture\n\n![Other]({address})",
                 },
             )
             self.assertEqual(response.status_code, 200)
@@ -96,13 +105,15 @@ class PageImageTests(SignedInTestCase):
 
     def test_external_images_are_rejected_and_image_event_handlers_are_removed(self):
         with TemporaryDirectory() as directory, override_settings(MEDIA_ROOT=directory):
-            self.client.post(
-                reverse("content:news_create"),
-                {
-                    "title": "Remote",
-                    "body": '<p>Text</p><img src="https://example.com/picture.png">',
-                },
-            )
+            for bad_body in (
+                "Text\n\n![Remote](https://example.com/picture.png)",
+                '<p>Text</p><img src="https://example.com/picture.png">',
+                "Text\n\n![Bad](javascript:alert(1))",
+            ):
+                self.client.post(
+                    reverse("content:news_create"),
+                    {"title": "Remote", "body": bad_body},
+                )
             self.assertFalse(News.objects.exists())
             address = self.upload().json()["url"]
             self.client.post(
@@ -112,7 +123,10 @@ class PageImageTests(SignedInTestCase):
                     "body": f'<p>Text</p><img src="{address}" onerror="alert(1)">',
                 },
             )
-            self.assertNotIn("onerror", News.objects.get().body)
+            news = News.objects.get()
+            detail = self.client.get(news.get_absolute_url()).content.decode()
+            self.assertIn(f'src="{address}"', detail)
+            self.assertNotIn("onerror", detail)
 
     def test_a_published_picture_follows_news_access(self):
         with TemporaryDirectory() as directory, override_settings(MEDIA_ROOT=directory):
@@ -147,7 +161,7 @@ class PictureCleanupTests(SignedInTestCase):
     def write_news(self, title, url):
         self.client.post(
             reverse("content:news_create"),
-            {"title": title, "body": f'<p>{title}</p><img src="{url}" alt="Picture">'},
+            {"title": title, "body": f"{title}\n\n![Picture]({url})"},
         )
         return News.objects.get(title=title)
 

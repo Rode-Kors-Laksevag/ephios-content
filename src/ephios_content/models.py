@@ -20,8 +20,6 @@ from ephios.modellogging.recorders import (
     ModelFieldLogRecorder,
     RedactedModelFieldLogRecorder,
 )
-from ephios_content._compat import foreign_key, indexes
-from ephios_content.sanitization import sanitize_html
 
 
 def signed_in(user):
@@ -84,7 +82,13 @@ class ContentImage(models.Model):
     filename = models.CharField(max_length=255)
     file = models.FileField(upload_to=image_upload_path, max_length=1024)
     content_type = models.CharField(max_length=255, default="image/webp")
-    uploader = foreign_key(settings.AUTH_USER_MODEL, models.SET_NULL, "uploaded_content_images")
+    uploader = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="uploaded_content_images",
+    )
     pages = models.ManyToManyField("content.Page", related_name="images", blank=True)
     created_at = models.DateTimeField(default=timezone.now)
 
@@ -95,7 +99,6 @@ class ContentImage(models.Model):
         constraints = [
             models.UniqueConstraint(fields=["file"], name="unique_content_image_path"),
         ]
-        indexes = indexes("contentimage", "uploader")
         verbose_name = _("Content image")
         verbose_name_plural = _("Content images")
 
@@ -144,14 +147,17 @@ class ContentAttachment(models.Model):
         "content.Page",
         on_delete=models.CASCADE,
         related_name="attachments",
-        db_index=False,
     )
     title = models.CharField(max_length=255)
     filename = models.CharField(max_length=255)
     file = models.FileField(upload_to=attachment_upload_path, max_length=1024)
     content_type = models.CharField(max_length=255, default="application/octet-stream")
-    uploader = foreign_key(
-        settings.AUTH_USER_MODEL, models.SET_NULL, "uploaded_content_attachments"
+    uploader = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="uploaded_content_attachments",
     )
     created_at = models.DateTimeField(default=timezone.now)
 
@@ -162,7 +168,6 @@ class ContentAttachment(models.Model):
         constraints = [
             models.UniqueConstraint(fields=["file"], name="unique_content_attachment_path"),
         ]
-        indexes = indexes("contentattachment", "page", "uploader")
         verbose_name = _("Attachment")
         verbose_name_plural = _("Attachments")
 
@@ -205,9 +210,23 @@ class Page(models.Model):
         validators=[MinValueValidator(1)],
     )
     title = models.CharField(max_length=200, verbose_name=_("Title"))
-    category = foreign_key("content.ProcedureCategory", models.SET_NULL, "pages", _("Category"))
+    category = models.ForeignKey(
+        "content.ProcedureCategory",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="pages",
+        verbose_name=_("Category"),
+    )
     body = models.TextField(verbose_name=_("Text"))
-    cover = foreign_key("content.ContentImage", models.SET_NULL, "cover_pages", _("Cover picture"))
+    cover = models.ForeignKey(
+        "content.ContentImage",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="cover_pages",
+        verbose_name=_("Cover picture"),
+    )
     important = models.BooleanField(default=False, verbose_name=_("Important"))
     is_template = models.BooleanField(
         default=False,
@@ -215,12 +234,22 @@ class Page(models.Model):
         help_text=_("Templates are offered as a starting text when a procedure is created."),
     )
     created_at = models.DateTimeField(default=timezone.now, verbose_name=_("Written"))
-    created_by = foreign_key(
-        settings.AUTH_USER_MODEL, models.SET_NULL, "created_pages", _("Written by")
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="created_pages",
+        verbose_name=_("Written by"),
     )
     updated_at = models.DateTimeField(auto_now=True, verbose_name=_("Last changed"))
-    updated_by = foreign_key(
-        settings.AUTH_USER_MODEL, models.SET_NULL, "updated_pages", _("Last edited by")
+    updated_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="updated_pages",
+        verbose_name=_("Last edited by"),
     )
     user_object_permission_set = GenericRelation(UserObjectPermission, object_id_field="object_pk")
     group_object_permission_set = GenericRelation(
@@ -229,7 +258,7 @@ class Page(models.Model):
 
     class Meta:
         ordering = ["number", "pk"]
-        indexes = indexes("page", "kind", "created_by", "updated_by", "category", "cover")
+        indexes = [models.Index(fields=["kind"], name="page_kind_idx")]
         constraints = [
             models.UniqueConstraint(
                 fields=["kind", "title"],
@@ -276,8 +305,6 @@ class Page(models.Model):
 
     def save(self, *args, **kwargs):
         self.kind = getattr(self, "KIND", self.kind)
-        if self.body:
-            self.body = sanitize_html(self.body)
         super().save(*args, **kwargs)
 
     @transaction.atomic

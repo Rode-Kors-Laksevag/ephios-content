@@ -28,7 +28,7 @@ class ProcedureTests(SignedInTestCase):
             {
                 "number": 1,
                 "title": "Radio check",
-                "body": "<h2>Purpose</h2><p>Third step is next.</p>",
+                "body": "## Purpose\n\nThird step is next.",
                 "category": sea.pk,
             },
         )
@@ -36,14 +36,18 @@ class ProcedureTests(SignedInTestCase):
         procedure = Procedure.objects.get()
         original_url = procedure.get_absolute_url()
         self.assertEqual(procedure.number, 1)
-        self.assertIn("<h2>Purpose</h2>", procedure.body)
+        self.assertContains(
+            self.client.get(original_url),
+            "<h2>Purpose</h2>",
+            html=True,
+        )
         self.assertEqual(procedure.category, sea)
         self.client.post(
             reverse("content:procedure_edit", args=[procedure.pk]),
             {
                 "number": 2,
                 "title": "Radio check",
-                "body": "<h2>Purpose</h2><p>Check in on channel 2.</p>",
+                "body": "## Purpose\n\nCheck in on channel 2.",
                 "category": land.pk,
             },
         )
@@ -55,16 +59,21 @@ class ProcedureTests(SignedInTestCase):
         self.assertNotIn("Third step", procedure.body)
         self.assertEqual(procedure.category, land)
 
-    def test_the_markup_the_toolbar_writes_is_kept(self):
-        body = (
-            "<blockquote><p>Read this first.</p></blockquote>"
-            '<table><tbody><tr><th colspan="2"><p>Fuel</p></th></tr>'
-            "<tr><td><p>Petrol</p></td><td><p>20 l</p></td></tr></tbody></table>"
-        )
+    def test_markdown_tables_and_blockquotes_render_cleanly(self):
+        body = "> Read this first.\n\n| Fuel | Amount |\n| --- | --- |\n| Petrol | 20 l |"
         self.client.post(
             reverse("content:procedure_create"), {"number": 1, "title": "Boat", "body": body}
         )
-        self.assertEqual(Procedure.objects.get().body, body)
+        procedure = Procedure.objects.get()
+        self.assertEqual(procedure.body, body)
+        detail = self.client.get(procedure.get_absolute_url())
+        self.assertContains(detail, "<blockquote><p>Read this first.</p></blockquote>", html=True)
+        self.assertContains(
+            detail,
+            "<table><thead><tr><th>Fuel</th><th>Amount</th></tr></thead>"
+            "<tbody><tr><td>Petrol</td><td>20 l</td></tr></tbody></table>",
+            html=True,
+        )
 
     def test_both_procedure_and_template_forms_require_a_positive_id(self):
         address = reverse("content:procedure_create")
@@ -351,6 +360,29 @@ class ProcedureTemplateTests(SignedInTestCase):
         self.client.force_login(editor)
         self.assertEqual(self.client.get(procedure.get_edit_url()).status_code, 200)
         self.assertEqual(self.client.get(procedure.get_delete_url()).status_code, 403)
+        # Updating grants through the form revokes removed groups/users and keeps remaining ones.
+        self.client.force_login(self.user)
+        edit_form = self.client.get(procedure.get_edit_url()).context["form"]
+        self.assertQuerySetEqual(edit_form.initial["visible_for"], [crew])
+        self.assertQuerySetEqual(edit_form.initial["responsible_users"], [editor])
+        self.client.post(
+            procedure.get_edit_url(),
+            {
+                "number": 7,
+                "title": "Sealed",
+                "body": "Updated.",
+                "visible_for": [],
+                "responsible_groups": [crew.pk],
+                "responsible_users": [],
+            },
+        )
+        self.assertTrue(Procedure.objects.filter(pk=procedure.pk).viewable_by(outsider).exists())
+        self.assertFalse(
+            Procedure.objects.filter(pk=procedure.pk).accessible_to(editor, "write").exists()
+        )
+        self.assertTrue(
+            Procedure.objects.filter(pk=procedure.pk).accessible_to(insider, "write").exists()
+        )
 
 
 class ProcedureImagePermissionTests(SignedInTestCase):

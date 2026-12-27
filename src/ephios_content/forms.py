@@ -1,5 +1,5 @@
-import re
 from html import unescape
+from html.parser import HTMLParser
 from io import BytesIO
 from pathlib import PurePosixPath
 
@@ -27,11 +27,14 @@ from django.utils.html import strip_tags
 from django.utils.translation import gettext_lazy as _
 from django_filters import CharFilter, FilterSet, ModelChoiceFilter
 from django_select2.forms import Select2MultipleWidget
+from guardian.shortcuts import assign_perm, get_users_with_perms, remove_perm
 from PIL import Image, ImageOps
 
-from ephios.core.forms.events import BasePluginFormMixin, EventForm
+from ephios.core.forms.events import BasePluginFormMixin
+from ephios.core.models import UserProfile
+from ephios.core.widgets import MultiUserProfileWidget
 from ephios.extra.permissions import get_groups_with_perms
-from ephios_content._compat import ACCESS, get_access, set_access
+from ephios.extra.widgets import MarkdownTextarea
 from ephios_content.models import (
     ContentAttachment,
     ContentImage,
@@ -40,13 +43,27 @@ from ephios_content.models import (
     Procedure,
     ProcedureCategory,
 )
-from ephios_content.sanitization import sanitize_html
-from ephios_content.widgets import ContentEditorWidget
+from ephios_content.templatetags.content_extras import compile_content_markdown
 
 MAX_FILE_SIZE = 30 * 1024 * 1024
 MAX_IMAGE_SIZE = 3 * 1024 * 1024
 MAX_IMAGE_PIXELS = 16_000_000
 MAX_PICTURE_SIDE = 1200
+
+
+class _ImageSourceParser(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.sources = set()
+        self.missing_src = False
+
+    def handle_starttag(self, tag, attrs):
+        if tag == "img":
+            src = dict(attrs).get("src")
+            if src:
+                self.sources.add(src)
+            else:
+                self.missing_src = True
 
 
 def picture_url(picture):
@@ -62,13 +79,12 @@ def validate_uploads(uploads):
             _("Files can be up to %(limit)s."),
             params={"limit": filesizeformat(MAX_FILE_SIZE)},
         )
-    if quota_func := getattr(settings, "GET_USERCONTENT_QUOTA", None):
-        _used, free = quota_func()
-        if sum(upload.size for upload in uploads) > free:
-            raise ValidationError(
-                _("The file is too large. There are only %(quota)s available."),
-                params={"quota": filesizeformat(free)},
-            )
+    _used, free = settings.GET_USERCONTENT_QUOTA()
+    if sum(upload.size for upload in uploads) > free:
+        raise ValidationError(
+            _("The file is too large. There are only %(quota)s available."),
+            params={"quota": filesizeformat(free)},
+        )
 
 
 def to_webp(upload):
@@ -177,25 +193,28 @@ class PageForm(ModelForm):
         self.user = user
         super().__init__(*args, **kwargs)
         if "body" in self.fields:
-            self.fields["body"].widget = ContentEditorWidget()
+            self.fields["body"].help_text = _(
+                "You can use Markdown formatting (headings, lists, tables, links, and inline images)."
+            )
 
     def clean_body(self):
-        body = sanitize_html(self.cleaned_data["body"])
-        sources = set(re.findall(r'<img\b[^>]*?\bsrc="([^"]*)"', body))
+        raw_body = self.cleaned_data["body"]
+        rendered = compile_content_markdown(raw_body)
+        parser = _ImageSourceParser()
+        parser.feed(rendered)
+        sources = parser.sources
         ids = [source.rstrip("/").rsplit("/", 1)[-1] for source in sources]
         images = ContentImage.objects.viewable_by(self.user).filter(
             pk__in=[pk for pk in ids if pk.isdecimal()]
         )
-        # Match only our private image routes; the editor never embeds remote images.
+        # Match only our private image routes; pages never embed remote images.
         self.body_images = [image for image in images if picture_url(image) in sources]
-        if sources != {picture_url(image) for image in self.body_images}:
-            raise ValidationError(_("Insert pictures using the editor's picture button."))
-        if len(re.findall(r"<img\b", body)) != len(re.findall(r'<img\b[^>]*?\bsrc="[^"]+"', body)):
-            raise ValidationError(_("Insert pictures using the editor's picture button."))
+        if parser.missing_src or sources != {picture_url(image) for image in self.body_images}:
+            raise ValidationError(_("Only uploaded images from this site can be embedded."))
         # Empty markup (e.g. "<p></p>", "<p>&nbsp;</p>") should not pass as filled text.
-        if not unescape(strip_tags(body)).replace("\xa0", " ").strip() and not self.body_images:
+        if not unescape(strip_tags(rendered)).replace("\xa0", " ").strip() and not self.body_images:
             raise ValidationError(_("Write the text before saving."))
-        return body
+        return raw_body
 
     @transaction.atomic
     def save(self, commit=True):
@@ -224,6 +243,7 @@ class NewsForm(PageForm):
     class Meta:
         model = News
         fields = ["title", "important", "body"]
+        widgets = {"body": MarkdownTextarea}
 
     @property
     def heading(self):
@@ -251,15 +271,31 @@ PERMISSION_HELP_TEXTS = {
 
 
 class ProcedureForm(PageForm):
-    visible_for = EventForm.base_fields["visible_for"]
-    responsible_groups = EventForm.base_fields["responsible_groups"]
-    responsible_users = EventForm.base_fields["responsible_users"]
+    visible_for = ModelMultipleChoiceField(
+        queryset=Group.objects.all(),
+        label=_("Visible for"),
+        widget=Select2MultipleWidget,
+        required=False,
+    )
+    responsible_groups = ModelMultipleChoiceField(
+        queryset=Group.objects.all(),
+        required=False,
+        label=_("Responsible groups"),
+        widget=Select2MultipleWidget,
+    )
+    responsible_users = ModelMultipleChoiceField(
+        queryset=UserProfile.objects.all(),
+        required=False,
+        label=_("Responsible persons"),
+        widget=MultiUserProfileWidget,
+    )
 
     class Meta:
         model = Procedure
         fields = ["number", "title", "body", "category"]
         widgets = {
             "number": NumberInput(attrs={"min": 1, "placeholder": "001"}),
+            "body": MarkdownTextarea,
         }
 
     @property
@@ -284,12 +320,46 @@ class ProcedureForm(PageForm):
         )
         self.fields["responsible_users"].help_text = persons
         if self.instance.pk:
-            self.initial.update(get_access(self.instance))
+            self.initial.update(
+                visible_for=get_groups_with_perms(
+                    self.instance,
+                    only_with_perms_in=["view_page"],
+                    accept_global_perms=False,
+                ),
+                responsible_groups=get_groups_with_perms(
+                    self.instance,
+                    only_with_perms_in=["change_page"],
+                    accept_global_perms=False,
+                ),
+                responsible_users=get_users_with_perms(
+                    self.instance,
+                    only_with_perms_in=["change_page"],
+                    with_group_users=False,
+                ),
+            )
 
+    @transaction.atomic
     def save(self, commit=True):
         page = super().save(commit)
         if commit:
-            set_access(page, **{name: self.cleaned_data[name] for name in ACCESS})
+            for group in get_groups_with_perms(
+                page,
+                only_with_perms_in=["view_page", "change_page"],
+                must_have_all_perms=False,
+                accept_global_perms=False,
+            ):
+                remove_perm("view_page", group, page)
+                remove_perm("change_page", group, page)
+            for user in get_users_with_perms(
+                page,
+                only_with_perms_in=["change_page"],
+                with_group_users=False,
+            ):
+                remove_perm("change_page", user, page)
+
+            assign_perm("view_page", self.cleaned_data["visible_for"], page)
+            assign_perm("change_page", self.cleaned_data["responsible_groups"], page)
+            assign_perm("change_page", self.cleaned_data["responsible_users"], page)
         return page
 
 

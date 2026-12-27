@@ -8,7 +8,6 @@ from django.utils import timezone
 from django.utils.html import format_html
 from django.utils.translation import gettext_lazy as _
 
-from ephios.core import signals as core_signals
 from ephios.core.signals import (
     HTML_HEAD,
     HTML_HOMEPAGE_INFO,
@@ -29,11 +28,6 @@ from ephios_content.models import (
 )
 
 IMPORTANT_NEWS_COUNT = 3
-HOME_BUTTONS = (
-    ("news", _("All news"), "fa-newspaper", 10),
-    ("procedure", _("Procedures"), "fa-book", 30),
-    ("document", _("Documents"), "fa-file-alt", 40),
-)
 NAV_ITEMS = (
     (News, "news", _("News")),
     (Procedure, "procedure", _("Procedures")),
@@ -122,24 +116,6 @@ def register_nav_links(sender, request, **kwargs):
     return links
 
 
-if (page_buttons := getattr(core_signals, "page_buttons", None)) is not None:
-
-    @receiver(page_buttons, dispatch_uid="ephios_content.signals.offer_buttons")
-    def offer_buttons(sender, request, page, **kwargs):
-        if page != "home_more":
-            return []
-        return [
-            {
-                "label": label,
-                "icon": icon,
-                "url": reverse(f"content:{kind}_list"),
-                "sort": sort,
-                "any_permissions": (f"content.view_{kind}", f"content.view_template_{kind}"),
-            }
-            for kind, label, icon, sort in HOME_BUTTONS
-        ]
-
-
 @receiver(
     insert_html,
     sender=HTML_HEAD,
@@ -147,7 +123,7 @@ if (page_buttons := getattr(core_signals, "page_buttons", None)) is not None:
 )
 def content_stylesheet(sender, request, **kwargs):
     return format_html(
-        '<link type="text/css" rel="stylesheet" href="{}?v=2">', static("content/content.css")
+        '<link type="text/css" rel="stylesheet" href="{}">', static("content/content.css")
     )
 
 

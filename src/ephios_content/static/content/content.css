@@ -1,65 +1,28 @@
-/* Rich text from the editor stays within the page, and tables display their cells clearly. */
-.page-content img,
-.content-editor-surface img {
+/* Rendered Markdown and rich text stays within the page, and tables display their cells clearly. */
+.page-content img {
     max-width: 100%;
     height: auto;
 }
-.page-content blockquote,
-.content-editor-surface blockquote {
+.page-content blockquote {
     border-inline-start: .25rem solid var(--bs-border-color);
     padding-inline-start: 1rem;
 }
 .page-content p:empty {
     min-height: 1lh;
 }
-.page-content table,
-.content-editor-surface table {
+.page-content table {
     width: 100%;
     border-collapse: collapse;
     table-layout: fixed;
     margin-bottom: 1rem;
 }
-.page-content :is(th, td),
-.content-editor-surface :is(th, td) {
+.page-content :is(th, td) {
     border: 1px solid var(--bs-border-color);
     padding: .375rem .5rem;
     overflow-wrap: anywhere;
 }
-.page-content th,
-.content-editor-surface th {
+.page-content th {
     background-color: var(--bs-tertiary-bg);
-}
-
-/* Built-in rich-text editor container */
-.content-editor {
-    border: 1px solid var(--bs-border-color);
-    border-radius: var(--bs-border-radius);
-    background-color: var(--bs-body-bg);
-}
-.content-editor-toolbar {
-    display: flex;
-    flex-wrap: wrap;
-    gap: .25rem;
-    padding: .375rem .5rem;
-    border-bottom: 1px solid var(--bs-border-color);
-    background-color: var(--bs-tertiary-bg);
-    border-top-left-radius: var(--bs-border-radius);
-    border-top-right-radius: var(--bs-border-radius);
-}
-.content-editor-surface {
-    min-height: 14rem;
-    padding: .75rem;
-    outline: none;
-    overflow-y: auto;
-}
-.content-editor-surface:focus {
-    box-shadow: inset 0 0 0 .125rem var(--bs-primary-border-subtle);
-}
-.content-editor .content-editor-textarea {
-    border: 0;
-    border-radius: 0 0 var(--bs-border-radius) var(--bs-border-radius);
-    font-family: var(--bs-font-monospace);
-    font-size: .875rem;
 }
 
 /* A card shows three lines of the text, which is sent whole, and a heading in it at the text's size;

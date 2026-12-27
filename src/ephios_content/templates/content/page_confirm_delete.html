@@ -1,8 +1,21 @@
-{% extends "content/confirm_delete.html" %}
+{% extends "base.html" %}
+{% load crispy_forms_filters %}
 {% load i18n %}
 
-{% block title %}{{ view.heading }}{% endblock %}
+{% block title %}
+    {{ view.heading }}
+{% endblock %}
 
-{% block heading %}{{ view.heading }}{% endblock %}
-{% block question %}{% blocktranslate trimmed with title=object.title %}Are you sure you want to delete {{ title }}?{% endblocktranslate %}{% endblock %}
-{% block back %}{{ object.get_absolute_url }}{% endblock %}
+{% block content %}
+    <div class="page-header">
+        <h1>{{ view.heading }}</h1>
+    </div>
+
+    <form method="post">
+        {% csrf_token %}
+        {% if form %}{{ form|as_crispy_errors }}{% endif %}
+        <p>{% blocktranslate trimmed with title=object.title %}Are you sure you want to delete {{ title }}?{% endblocktranslate %}</p>
+        <a role="button" class="btn btn-secondary" href="{{ object.get_absolute_url }}">{% translate "Back" %}</a>
+        <button type="submit" class="btn btn-danger">{% translate "Delete" %}</button>
+    </form>
+{% endblock %}

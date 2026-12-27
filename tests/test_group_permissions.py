@@ -6,7 +6,7 @@ from guardian.shortcuts import assign_perm, remove_perm
 
 from ephios.core.forms.users import GroupForm
 from ephios.core.models import UserProfile
-from ephios.core.signals import register_group_permission_fields
+from ephios.core.signals import nav_link, register_group_permission_fields
 from ephios_content.models import DocumentPage, News, Procedure
 from tests.conftest import ContentTestCase, only
 
@@ -113,6 +113,15 @@ class ContentGroupPermissionsTests(ContentTestCase):
             self.assertContains(home, 'href="/news/"')
             self.assertContains(home, 'href="/procedures/"')
             self.assertContains(home, 'href="/content/documents/"')
+            nav_items = [
+                item
+                for _, items in nav_link.send(None, request=home.wsgi_request)
+                for item in items
+                if item["url"] in ("/news/", "/procedures/", "/content/documents/")
+            ]
+            self.assertEqual(len(nav_items), 3)
+            for item in nav_items:
+                self.assertEqual(set(item.keys()), {"label", "url", "active"})
             remove_perm("content.view_procedure", self.member)
             assign_perm("content.view_template_procedure", self.member)
             self.assertContains(self.member_client.get("/"), 'href="/procedures/"')

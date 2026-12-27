@@ -8,26 +8,32 @@ from django.urls import reverse
 from guardian.shortcuts import assign_perm
 
 from ephios.core.models import UserProfile
+from ephios.extra.widgets import MarkdownTextarea
 from ephios.modellogging.models import LogEntry
 from ephios_content.models import News, Procedure, ProcedureCategory
+from ephios_content.templatetags.content_extras import content_rich_text
 from tests.conftest import WRITE_PERMISSIONS, SignedInTestCase
 
 
 class CardMarkupTests(SimpleTestCase):
     """A page's text has links of its own, and a link inside a link splits the card's row."""
 
-    def test_no_card_wraps_a_page_text_in_a_link(self):
+    def test_no_card_wraps_a_page_text_in_a_link_and_body_uses_content_rich_text(self):
         offenders = []
+        raw_safe = []
         templates = Path(__file__).resolve().parents[1] / "src" / "ephios_content" / "templates"
         for template in templates.rglob("*.html"):
             markup = template.read_text(encoding="utf-8")
-            if "body|safe" not in markup:
+            if "body|safe" in markup:
+                raw_safe.append(template.relative_to(templates).as_posix())
+            if "body|content_rich_text" not in markup:
                 continue
             stripped = re.sub(r"{% comment %}.*?{% endcomment %}", "", markup, flags=re.DOTALL)
             stripped = re.sub(r"{%.*?%}", "", stripped).strip()
             opening = re.search(r"<(\w+)", stripped)
             if opening and opening.group(1) == "a":
                 offenders.append(template.relative_to(templates).as_posix())
+        self.assertEqual(raw_safe, [])
         self.assertEqual(offenders, [])
 
 
@@ -37,13 +43,44 @@ def directives(response):
 
 
 class EditorTests(SignedInTestCase):
-    def test_the_editor_loads_as_a_static_script_under_stock_csp(self):
-        response = self.client.get(reverse("content:news_create"))
-        body = response.content.decode()
-        self.assertIn("content/content-editor.js", body)
-        self.assertIn("data-content-editor", body)
-        self.assertIn('data-editor-action="upload-image"', body)
-        self.assertEqual(directives(response)["script-src"], "'self'")
+    def test_pages_use_stock_markdown_textarea_with_no_custom_js_editor(self):
+        for url_name in ("content:news_create", "content:procedure_create"):
+            with self.subTest(url_name=url_name):
+                response = self.client.get(reverse(url_name))
+                body = response.content.decode()
+                self.assertIsInstance(
+                    response.context["form"].fields["body"].widget,
+                    MarkdownTextarea,
+                )
+                self.assertNotIn("content-editor.js", body)
+                self.assertNotIn("data-content-editor", body)
+                self.assertEqual(directives(response)["script-src"], "'self'")
+
+    def test_content_rich_text_renders_markdown_tables_images_and_safelinks(self):
+        source = (
+            "## Briefing\n\n"
+            "Check **channel 2** and https://example.org/docs\n\n"
+            "[Internal](/procedures/)\n\n"
+            "| Item | Qty |\n"
+            "| --- | --- |\n"
+            "| Radio | 2 |\n\n"
+            '![Depot](/content/images/1/ "Depot photo")\n\n'
+            '<script>alert(1)</script><img src="/content/images/1/" onerror="alert(1)">'
+        )
+        rendered = str(content_rich_text(source))
+        self.assertIn("<h2>Briefing</h2>", rendered)
+        self.assertIn("<strong>channel 2</strong>", rendered)
+        self.assertIn("<table>", rendered)
+        self.assertIn("<td>Radio</td>", rendered)
+        self.assertIn('src="/content/images/1/"', rendered)
+        self.assertIn('alt="Depot"', rendered)
+        self.assertIn(
+            '<a href="https://example.org/docs" rel="noopener" target="_blank">https://example.org/docs</a>',
+            rendered,
+        )
+        self.assertIn('<a href="/procedures/" rel="nofollow">Internal</a>', rendered)
+        self.assertNotIn("<script", rendered)
+        self.assertNotIn("onerror", rendered)
 
     def test_other_pages_with_a_nonce_keep_it_out_of_script_src(self):
         response = self.client.get(reverse("core:event_list"))

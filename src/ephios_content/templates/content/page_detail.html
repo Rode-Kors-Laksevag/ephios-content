@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% load content_extras %}
 {% load i18n %}
 
 {% block title %}
@@ -10,7 +11,7 @@
         <h1>{{ page }}</h1>
     </div>
 
-    <div class="page-content">{{ page.body|safe }}</div>
+    <div class="page-content">{{ page.body|content_rich_text }}</div>
     {% if attachments %}
         {% include "content/fragments/attachments.html" with margin="mt-3" %}
     {% endif %}

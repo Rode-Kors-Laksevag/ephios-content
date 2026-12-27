@@ -1,3 +1,4 @@
+{% load content_extras %}
 {% load i18n %}
 <div class="list-group-item">
     <div class="row g-3">
@@ -14,7 +15,7 @@
                 <time class="small text-body-secondary text-nowrap ms-2{% if page.can_change or page.can_delete %} d-md-none{% endif %}" datetime="{{ page.created_at|date:"c" }}"><i class="fas fa-calendar-day"></i> {{ page.created_at|date:"SHORT_DATE_FORMAT" }}</time>
             </div>
             {% if page.kind == "news" %}
-                <div class="page-content page-preview text-body-secondary">{{ page.body|safe }}</div>
+                <div class="page-content page-preview text-body-secondary">{{ page.body|content_rich_text }}</div>
             {% endif %}
         </div>
         {% if page.can_change or page.can_delete %}

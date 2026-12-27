@@ -51,10 +51,6 @@ class PageUpdateView(CustomPermissionRequiredMixin, PluginFormMixin, UpdateView)
     def success_url(self):
         return reverse(f"content:{self.model.KIND}_list")
 
-    @property
-    def upload_url(self):
-        return reverse(f"content:{self.model.KIND}_image_upload")
-
     def get_form_kwargs(self):
         return {**super().get_form_kwargs(), "user": self.request.user}
 

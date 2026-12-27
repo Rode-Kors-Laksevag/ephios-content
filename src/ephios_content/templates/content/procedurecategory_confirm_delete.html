@@ -1,13 +1,33 @@
-{% extends "content/confirm_delete.html" %}
+{% extends "base.html" %}
+{% load crispy_forms_filters %}
 {% load i18n %}
 
-{% block title %}{% translate "Delete category" %}{% endblock %}
-{% block heading %}{% translate "Delete category" %}{% endblock %}
-{% block question %}
-    {% if in_use %}
-        {% if object.PAGE_KIND == "document" %}{% translate "Cannot delete a category that still has documents in it." %}{% else %}{% translate "Cannot delete a category that still has procedures in it." %}{% endif %}
-    {% else %}
-        {% blocktranslate trimmed with name=object.title %}Are you sure you want to delete the category "{{ name }}"?{% endblocktranslate %}
-    {% endif %}
+{% block title %}
+    {% translate "Delete category" %}
 {% endblock %}
-{% block back %}{{ view.success_url }}{% endblock %}
+
+{% block content %}
+    <div class="page-header">
+        <h1>{% translate "Delete category" %}</h1>
+    </div>
+
+    <form method="post">
+        {% csrf_token %}
+        {% if form %}{{ form|as_crispy_errors }}{% endif %}
+        <p>
+            {% if in_use %}
+                {% if object.PAGE_KIND == "document" %}
+                    {% translate "Cannot delete a category that still has documents in it." %}
+                {% else %}
+                    {% translate "Cannot delete a category that still has procedures in it." %}
+                {% endif %}
+            {% else %}
+                {% blocktranslate trimmed with name=object.title %}Are you sure you want to delete the category "{{ name }}"?{% endblocktranslate %}
+            {% endif %}
+        </p>
+        <a role="button" class="btn btn-secondary" href="{{ view.success_url }}">{% translate "Back" %}</a>
+        {% if not in_use %}
+            <button type="submit" class="btn btn-danger">{% translate "Delete" %}</button>
+        {% endif %}
+    </form>
+{% endblock %}

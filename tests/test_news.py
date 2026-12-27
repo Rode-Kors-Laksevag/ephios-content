@@ -22,14 +22,19 @@ class NewsTests(SignedInTestCase):
             reverse("content:news_create"),
             {
                 "title": "Radio procedure",
-                "body": "<p>Check in on <strong>channel 2</strong>.</p>",
+                "body": "Check in on **channel 2**.",
                 "important": "on",
             },
         )
         self.assertRedirects(response, reverse("content:news_list"))
         news = News.objects.get()
         self.assertTrue(news.important)
-        self.assertIn("<strong>channel 2</strong>", news.body)
+        self.assertEqual(news.body, "Check in on **channel 2**.")
+        self.assertContains(
+            self.client.get(news.get_absolute_url()),
+            "<strong>channel 2</strong>",
+            html=True,
+        )
 
     def test_editing_news_keeps_the_same_item(self):
         news = News.objects.create(title="Draft", body="<p>Nothing yet.</p>")
@@ -41,19 +46,20 @@ class NewsTests(SignedInTestCase):
         self.assertEqual(news.title, "Winter check")
         self.assertEqual(News.objects.count(), 1)
 
-    def test_what_the_toolbar_cannot_write_does_not_reach_the_database(self):
+    def test_unsafe_html_is_sanitized_when_rendered(self):
         self.client.post(
             reverse("content:news_create"),
             {
                 "title": "Attempt",
-                "body": '<p>Text</p><script>alert(1)</script><iframe src="x"></iframe>',
+                "body": 'Text\n\n<script>alert(1)</script><iframe src="x"></iframe>',
             },
         )
         news = News.objects.get()
-        self.assertNotIn("<script", news.body)
-        self.assertNotIn("<iframe", news.body)
-        self.assertNotIn("alert(1)", news.body)
-        self.assertIn("Text", news.body)
+        detail = self.client.get(news.get_absolute_url()).content.decode()
+        page_content = detail[detail.index('<div class="page-content">') : detail.index("</main>")]
+        self.assertNotIn("<script", page_content)
+        self.assertNotIn("<iframe", page_content)
+        self.assertIn("Text", page_content)
 
     def test_a_news_article_opens_on_a_page_of_its_own(self):
         news = News.objects.create(title="Winter check", body="<p>Every box is marked.</p>")
@@ -100,14 +106,14 @@ class PreviewTests(SignedInTestCase):
 
     def setUp(self):
         super().setUp()
-        self.body = "<p>{}</p><p></p><p>And then it is signed.</p>".format(
-            "Every box in the depot is marked and checked. " * 40
-        )
+        self.lead = "Every box in the depot is marked and checked. " * 40
+        self.body = f"{self.lead}\n\nAnd then it is signed."
 
     def assert_preview(self, url):
         page = self.client.get(url).content.decode()
         self.assertIn("page-preview", page)
-        self.assertIn(self.body, page)
+        self.assertIn("Every box in the depot is marked and checked.", page)
+        self.assertIn("And then it is signed.", page)
 
     def test_news_shows_the_whole_text_in_a_preview(self):
         News.objects.create(title="Winter check", body=self.body, important=True)
