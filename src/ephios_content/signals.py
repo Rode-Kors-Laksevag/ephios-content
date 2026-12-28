@@ -133,11 +133,10 @@ def content_stylesheet(sender, request, **kwargs):
     dispatch_uid="ephios_content.signals.important_news",
 )
 def important_news(sender, request, **kwargs):
-    news = News.objects.filter(important=True).accessible_to(request.user, "view")
-    items = list(news.with_actions(request.user)[:IMPORTANT_NEWS_COUNT])
-    if not items:
+    if not request.user.is_authenticated:
         return ""
-    return format_html(
-        '<div class="mb-3">{}</div>',
-        render_to_string("content/home_news.html", {"news_items": items}),
+    news = News.objects.filter(important=True).accessible_to(request.user, "view")
+    return render_to_string(
+        "content/home_news.html",
+        {"news_items": news.with_actions(request.user)[:IMPORTANT_NEWS_COUNT]},
     )

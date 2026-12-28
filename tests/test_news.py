@@ -139,3 +139,8 @@ class StartPageTests(SignedInTestCase):
 
     def test_the_start_page_carries_no_placeholder_news(self):
         self.assertNotContains(self.client.get("/"), "placehold.co")
+
+    def test_important_news_card_renders_even_when_empty(self):
+        response = self.client.get("/")
+        self.assertContains(response, "Important news")
+        self.assertContains(response, "No results")
